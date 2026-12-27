@@ -157,6 +157,13 @@ def test_assistant_without_and_with_llm(client, monkeypatch):
     assert client.post(url, json=body).json()["mode"] == "retrieval_only"
 
 
+def test_delete_is_disabled_when_admin_token_is_missing(client, monkeypatch):
+    repo_id = load(client)
+    monkeypatch.setattr(settings, "admin_token", "")
+    assert client.delete(f"/api/repositories/{repo_id}").status_code == 503
+    assert client.get("/api/repositories").json()[0]["id"] == repo_id
+
+
 def test_delete_requires_admin_token_when_configured(client, monkeypatch):
     repo_id = load(client)
     monkeypatch.setattr(settings, "admin_token", "secret")
