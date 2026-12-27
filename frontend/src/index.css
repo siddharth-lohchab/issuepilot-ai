@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+/* Theme tokens: Tailwind classes such as bg-surface and text-muted read these. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+}
+
+:root {
+  --bg: #0a0b10;
+  --surface: #12141c;
+  --line: #252836;
+  --fg: #eceef5;
+  --muted: #9aa0b4;
+  --accent: #7c7cf8;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --bg: #f7f8fb;
+  --surface: #ffffff;
+  --line: #e2e5ee;
+  --fg: #171a24;
+  --muted: #5b6275;
+  --accent: #4f46e5;
+  color-scheme: light;
+}
+
+body {
+  @apply bg-bg text-fg antialiased;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer components {
+  .card { @apply rounded-xl border border-line bg-surface p-5; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition hover:brightness-110 disabled:opacity-50 cursor-pointer; }
+  .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line px-3 py-2 text-sm transition hover:border-accent disabled:opacity-40 cursor-pointer; }
+  .input { @apply rounded-lg border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-accent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
