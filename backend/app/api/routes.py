@@ -1,6 +1,7 @@
 """REST API."""
 
 import json
+import secrets
 from collections import Counter
 from typing import Literal
 
@@ -110,8 +111,11 @@ def delete_repository(
     session: Session = Depends(get_session),
     x_admin_token: str = Header(default=""),
 ) -> None:
-    if settings.admin_token and x_admin_token != settings.admin_token:
-        raise HTTPException(403, "An admin token is required to delete repositories")
+    # Fail closed: an unset ADMIN_TOKEN must never make destructive actions public.
+    if not settings.admin_token:
+        raise HTTPException(503, "Deletion is disabled because ADMIN_TOKEN is not configured")
+    if not secrets.compare_digest(x_admin_token, settings.admin_token):
+        raise HTTPException(403, "A valid admin token is required to delete repositories")
     session.delete(repo)
     session.commit()
 
@@ -158,7 +162,6 @@ def similar_issues(issue_id: int, session: Session = Depends(get_session), limit
     others = [i for i in repo_issues(session, issue.repository_id) if i.id != issue.id]
     if not others:
         return []
-    # Include the query issue when fitting so its own vocabulary is not ignored.
     index = Index([(i.title, i.body) for i in others] + [(issue.title, issue.body)])
     scores = index.scores(issue.title, issue.body)[: len(others)]
     ranked = sorted(zip(others, scores), key=lambda pair: -pair[1])[:limit]
