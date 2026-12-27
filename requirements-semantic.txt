@@ -1,0 +1,3 @@
+# Optional semantic embeddings (large download, includes PyTorch).
+-r requirements.txt
+sentence-transformers>=3.0
