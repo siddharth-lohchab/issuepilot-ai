@@ -1,0 +1,8 @@
+**/node_modules
+**/__pycache__
+frontend/dist
+.env
+*.db
+.git
+.venv
+ml/models

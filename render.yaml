@@ -1,0 +1,18 @@
+# Render blueprint. Check current plan limits before deploying; free tiers change.
+services:
+  - type: web
+    name: issuepilot
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: ADMIN_TOKEN
+        generateValue: true
