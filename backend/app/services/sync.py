@@ -28,6 +28,9 @@ def sync_repository(session: Session, client: GitHubClient, url: str) -> Reposit
 
     existing = {i.number: i for i in session.scalars(select(Issue).where(Issue.repository_id == repo.id))}
     label_sets = [[label["name"] for label in item.get("labels", [])] for item in raw]
+    # Preserve history while exposing only the latest import snapshot.
+    for issue in existing.values():
+        issue.in_snapshot = False
     categories = classify([(i["title"], i.get("body") or "", labels) for i, labels in zip(raw, label_sets)])
 
     for item, labels, (category, confidence) in zip(raw, label_sets, categories):
@@ -38,6 +41,7 @@ def sync_repository(session: Session, client: GitHubClient, url: str) -> Reposit
         updated_at = parse_time(item["updated_at"])
         if issue.updated_at != updated_at:
             issue.discussion = None
+        issue.in_snapshot = True
         issue.title = item["title"]
         issue.body = (item.get("body") or "")[:20000]
         issue.state = item["state"]

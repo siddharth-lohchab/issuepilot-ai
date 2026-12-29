@@ -8,6 +8,8 @@ split is scored once, for the selected model (plus a majority-class baseline).
 
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -38,7 +40,18 @@ def load(split: str) -> pd.DataFrame:
     path = ROOT / "ml" / "data" / f"issues_{split}.csv"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(f"{SOURCE}/{path.name}", path)
+        temporary = path.with_suffix(".part")
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(f"{SOURCE}/{path.name}", timeout=30) as response:
+                    temporary.write_bytes(response.read())
+                temporary.replace(path)
+                break
+            except (OSError, urllib.error.URLError) as error:
+                temporary.unlink(missing_ok=True)
+                if attempt == 4:
+                    raise RuntimeError(f"Could not download {path.name}") from error
+                time.sleep(2 ** attempt)
     frame = pd.read_csv(path)
     frame["text"] = [clean_text(t, b) for t, b in zip(frame.title.fillna(""), frame.body.fillna(""))]
     return frame
