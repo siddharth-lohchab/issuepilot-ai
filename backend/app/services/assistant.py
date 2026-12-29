@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..db import Issue, Repository
-from ..ml.similarity import Index, backend_name
+from ..ml.similarity import cached_index as Index, backend_name
 from .github import GitHubClient, GitHubError
 
 log = logging.getLogger(__name__)
@@ -29,6 +29,7 @@ def retrieve(session: Session, repo: Repository, question: str) -> list[tuple[Is
     issues = list(session.scalars(
         select(Issue).where(
             Issue.repository_id == repo.id,
+            Issue.in_snapshot.is_(True),
             Issue.state == "closed",
             Issue.state_reason.not_in(["not_planned", "duplicate"]),
         )

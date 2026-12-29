@@ -35,7 +35,13 @@ class Index:
             self.matrix = _sentence_model().encode(texts, normalize_embeddings=True)
         else:
             self._vectorizer = TfidfVectorizer(stop_words="english", ngram_range=(1, 2), sublinear_tf=True)
-            self.matrix = self._vectorizer.fit_transform(texts)
+            try:
+                self.matrix = self._vectorizer.fit_transform(texts)
+            except ValueError as error:
+                if "empty vocabulary" not in str(error):
+                    raise
+                self._vectorizer = TfidfVectorizer()
+                self.matrix = self._vectorizer.fit_transform(["placeholder"] * max(1, len(texts)))[:len(texts)] * 0
 
     def _encode(self, text: str):
         if self._vectorizer is None:
@@ -59,3 +65,11 @@ class Index:
                 if first < second:
                     found.append((first, second, float(block[row, col])))
         return sorted(found, key=lambda item: -item[2])[:limit]
+
+@lru_cache(maxsize=16)
+def _cached_index(backend: str, documents: tuple[tuple[str, str], ...]) -> Index:
+    return Index(list(documents))
+
+
+def cached_index(documents: list[tuple[str, str]]) -> Index:
+    return _cached_index(backend_name(), tuple(documents))

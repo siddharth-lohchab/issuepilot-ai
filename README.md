@@ -1,145 +1,147 @@
-# IssuePilot
+# IssuePilot AI
 
-AI-powered GitHub issue intelligence platform using Machine Learning, NLP, semantic search and Retrieval-Augmented Generation.
+**GitHub issue triage and search for maintainers.**
+
+Import a public repository to classify issues, explain priority estimates, explore potential duplicates, and find related resolved reports. IssuePilot combines a React dashboard with a FastAPI service and a locally trained classifier.
 
 [![CI](https://github.com/siddharth-lohchab/issuepilot-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/siddharth-lohchab/issuepilot-ai/actions/workflows/ci.yml)
 
-Import a public repository and IssuePilot classifies its issues, estimates priority, ranks potential duplicates and searches resolved issues for solutions.
+![IssuePilot dashboard](docs/screenshots/dashboard.png)
 
-## Features
+## What it does
 
 | Feature | How it works |
-|---|---|
-| Repository import | GitHub REST API with pagination and rate limit handling. Pull requests and usernames are not stored. |
-| Classification | TF-IDF (word and character n-grams) with Logistic Regression: bug, feature, question. Low confidence becomes "other". "documentation" comes only from maintainer labels. |
-| Priority | A transparent rule-based score, **not** a trained model, because no reliable ground truth exists. |
-| Duplicates | Cosine similarity, shown as *potential* duplicates. TF-IDF by default; Sentence Transformers optional. |
-| Assistant | Retrieves closed issues and comments, then asks an OpenAI-compatible LLM to answer with citations. Without a key it returns the matching issues only. |
-| Analytics | Categories, priorities, monthly trends and model confidence, all from imported data. |
+| --- | --- |
+| Repository import | Fetches public GitHub issues with pagination, skips pull requests, and reports background job status. |
+| Classification | Uses word and character TF-IDF features with a trained classifier to suggest bug, feature, or question. Low-confidence predictions become `other`; documentation comes from maintainer labels. |
+| Priority | Calculates an explainable rule-based score and shows the contributing signals. |
+| Potential duplicates | Ranks similar issue pairs using cosine similarity. TF-IDF is the default; Sentence Transformers is optional. |
+| Solution assistant | Retrieves related closed issues and links the sources. An optional OpenAI-compatible model can generate a cited answer. |
+| Analytics | Summarizes categories, priorities, confidence, and monthly activity in the latest import. |
+
+Predictions and similarity scores are suggestions. Review the original issues before making triage decisions.
+
+## Quick start
+
+### Docker
+
+With Docker Compose installed, run from the repository root.
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+Open [http://localhost:8000](http://localhost:8000). Compose starts the app and PostgreSQL. The first build may take several minutes because it installs dependencies and trains the classifier if no model artifact is supplied.
+
+### Local development
+
+Use Python 3.13 and Node 22. Run from the repository root.
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python ml/train.py
+cd frontend
+npm ci
+npm run build
+cd ../backend
+uvicorn app.main:app --reload
+```
+
+Open [http://localhost:8000](http://localhost:8000). On Windows, activate the environment with `.venv\Scripts\activate`. The default database is local SQLite. Training downloads the public dataset and writes the model to `ml/models/`.
+
+For frontend development, run `npm run dev` from `frontend/` in a second terminal while the API is running.
+
+### Try a real repository
+
+1. Select **Import** and enter `https://github.com/fastapi/typer`.
+2. Wait for the import to complete, then open **Dashboard**.
+3. Browse **Issues**, inspect a priority explanation, and compare **Potential duplicates**.
+4. Use **Assistant** to search resolved issues, for example with “How do I support datetime.date in addition to datetime.datetime?”
+5. Open **Analytics** to review the imported issue mix and trends.
+
+The default import limit is 500 issues. Results reflect the latest imported snapshot, which may be truncated.
+
+## Configuration
+
+Copy [`.env.example`](.env.example) to `.env` and set only the options you need.
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | PostgreSQL connection URL. Defaults to local SQLite without Compose. |
+| `GITHUB_TOKEN` | Optional GitHub API token for a higher request limit. |
+| `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | Optional provider settings for generated answers. Retrieval works without them. |
+| `EMBEDDING_BACKEND` | `tfidf` or `sentence-transformers`. Install `requirements-semantic.txt` for the latter. |
+| `MAX_ISSUES_PER_REPO` | Maximum issues per import, default 500. |
+| `ADMIN_TOKEN` | Required for repository deletion. |
+
+Generated answers send retrieved issue text to the configured LLM provider. Keep credentials in your environment and out of Git.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  UI[React app] -->|REST /api| API[FastAPI]
-  API --> SYNC[Import service] --> GH[GitHub REST API]
-  SYNC --> ML[Classifier and priority rules]
-  SYNC --> DB[(PostgreSQL or SQLite)]
+  UI[React and TypeScript] --> API[FastAPI]
+  API --> JOB[Import jobs]
+  JOB --> GH[GitHub API]
+  JOB --> ML[Classifier and priority rules]
+  JOB --> DB[(SQLite or PostgreSQL)]
   API --> SIM[Similarity index] --> DB
   API --> RAG[Assistant] --> SIM
-  RAG --> LLM[LLM provider]
+  RAG --> LLM[Optional LLM provider]
 ```
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-**Stack:** React, TypeScript, Tailwind CSS, Recharts, Lucide, FastAPI, SQLAlchemy, scikit-learn, PostgreSQL, Docker.
-
-## Run it
-
-### Docker
-
-```bash
-cp .env.example .env    # optional: add tokens
-docker compose up --build
-```
-
-Open http://localhost:8000.
-
-### Without Docker
-
-Needs Python 3.13 and Node 22.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python ml/train.py
-cd frontend && npm install && npm run build && cd ..
-cd backend && uvicorn app.main:app --reload
-```
-
-For frontend hot reload, run `npm run dev` in `frontend/` alongside the API.
-
-## Configuration
-
-All settings are environment variables; see [.env.example](.env.example).
-
-| Variable | Purpose |
-|---|---|
-| `GITHUB_TOKEN` | Higher GitHub rate limit |
-| `LLM_API_KEY`, `LLM_MODEL`, `LLM_BASE_URL` | Generated answers |
-| `DATABASE_URL` | PostgreSQL connection (SQLite if unset) |
-| `EMBEDDING_BACKEND` | `tfidf` or `sentence-transformers` (`pip install -r requirements-semantic.txt`) |
-| `MAX_ISSUES_PER_REPO` | Import limit, default 500 |
-| `ADMIN_TOKEN` | Protects deletion |
-
-## API
-
-Interactive documentation is at `/docs` when the server runs.
-
-| Method and path | Purpose |
-|---|---|
-| `GET /api/health`, `GET /api/status` | Health and configuration |
-| `GET`, `POST /api/repositories` | List, import or re-sync |
-| `DELETE /api/repositories/{id}` | Delete imported data |
-| `GET /api/repositories/{id}/issues` | Search, filter, sort, paginate |
-| `GET /api/issues/{id}`, `/similar` | Detail and similar issues |
-| `GET /api/repositories/{id}/duplicates`, `/analytics` | Pairs and statistics |
-| `POST /api/repositories/{id}/ask` | Solution assistant |
+See [architecture](docs/ARCHITECTURE.md) and [deployment and evaluation notes](docs/IMPROVEMENTS.md). Background jobs run in the API process and currently support a single API process. Interrupted jobs can be retried.
 
 ## Model evaluation
 
-Data: [NLBSE'24 issue report classification](https://github.com/nlbse2024/issue-report-classification), 1,500 training and 1,500 test issues from five repositories, balanced over three classes. The dataset repository states no licence in its LICENSE file, so the data is downloaded at training time and not redistributed here.
+The training script uses the [NLBSE'24 issue report classification dataset](https://github.com/nlbse2024/issue-report-classification). It selects a model using mean repository-held-out macro-F1 on training data, then evaluates it on the separate test split. The dataset is downloaded during training and is not bundled here.
 
-Model selection used 5-fold cross-validation on training data only:
+| Metric | Recorded result |
+| --- | ---: |
+| Selected model | Calibrated linear SVM |
+| Held-out test accuracy | 0.7928 |
+| Held-out test macro-F1 | 0.7909 |
+| Mean repository-held-out macro-F1 | 0.5921 |
+| Majority baseline test macro-F1 | 0.1665 |
 
-| Model | CV macro-F1 |
-|---|---|
-| Majority baseline | 0.167 |
-| Complement Naive Bayes | 0.638 |
-| Linear SVM (calibrated) | 0.757 |
-| **Logistic Regression** | **0.770** |
+Performance varies across repositories. The evaluation covers the three trained classes and excludes the `other` threshold and documentation label rules. See [full metrics](ml/reports/metrics.json). Duplicate ranking and priority estimates still need independent labelled evaluation.
 
-Held-out test (after removing 4 rows that overlapped training):
+To evaluate duplicate ranking with labelled pairs, run `python ml/evaluate_duplicates.py labelled_pairs.csv --threshold 0.35`. The CSV format is documented in the script.
 
-| Class | Precision | Recall | F1 |
-|---|---|---|---|
-| bug | 0.84 | 0.78 | 0.81 |
-| feature | 0.76 | 0.82 | 0.79 |
-| question | 0.74 | 0.73 | 0.74 |
+## API and tests
 
-Accuracy 0.777, macro-F1 0.777, baseline 0.167.
+Interactive API documentation is available at [http://localhost:8000/docs](http://localhost:8000/docs).
 
-**Limitation:** training on four repositories and testing on the fifth gives macro-F1 of only 0.46 to 0.67. Expect weaker results on unfamiliar projects. Scores exclude the "other" threshold and label-based rules. Full numbers: [ml/reports/metrics.json](ml/reports/metrics.json).
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health`, `GET /api/status` | Health and configuration status |
+| `POST /api/imports`, `GET /api/imports/{id}` | Start an import and poll its status |
+| `GET /api/repositories`, `POST /api/repositories` | List repositories or import synchronously |
+| `GET /api/repositories/{id}/issues` | Search, filter, sort, and paginate issues |
+| `GET /api/issues/{id}`, `GET /api/issues/{id}/similar` | Issue details and similar reports |
+| `GET /api/repositories/{id}/duplicates`, `GET /api/repositories/{id}/analytics` | Candidate pairs and summaries |
+| `POST /api/repositories/{id}/ask` | Retrieve related resolved issues |
 
-Duplicate detection and priority have **not** been evaluated against labelled data.
-
-## Tests
+From the repository root with the Python environment activated.
 
 ```bash
-cd backend && python -m pytest -q
-cd frontend && npm test
+(cd backend && python -m pytest -q)
+(cd frontend && npm test && npm run build)
 ```
 
-GitHub and the LLM are simulated in tests.
-
-## Deployment
-
-The Docker image serves the API and the web app from one port. [render.yaml](render.yaml) is a starting point for Render: create a Blueprint from this repository, provide a PostgreSQL URL and your tokens. Check current plan limits first.
-
-This app has no user accounts. Anyone who can reach a public deployment can import repositories and use your GitHub and LLM quotas.
+Tests simulate GitHub and the LLM. CI also runs the backend tests against PostgreSQL and builds the container on non-PR runs.
 
 ## Screenshots
 
-`python scripts/screenshots.py` imports a real repository into a running app and saves screens to `docs/screenshots/`. CI does the same on the first push.
+[Dashboard](docs/screenshots/dashboard.png) · [Issues](docs/screenshots/issues.png) · [Duplicates](docs/screenshots/duplicates.png) · [Analytics](docs/screenshots/analytics.png)
 
-## Future work
+## Deployment and scope
 
-- Evaluate duplicate detection on labelled duplicate pairs
-- Store embeddings in pgvector for large repositories
-- Background import jobs, authentication and rate limiting
-- Compare a transformer classifier against the current baseline
+See the [deployment guide](docs/DEPLOYMENT.md) and [Render blueprint](render.yaml). Use persistent PostgreSQL storage for hosted deployments. The application is designed for portfolio demonstrations and single-process use.
 
 ## Licence
 
-[MIT](LICENSE). Contributions: see [CONTRIBUTING.md](CONTRIBUTING.md).
+[MIT](LICENSE). See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidance.

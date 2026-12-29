@@ -8,6 +8,8 @@ split is scored once, for the selected model (plus a majority-class baseline).
 
 import json
 import sys
+import time
+import urllib.error
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -38,7 +40,18 @@ def load(split: str) -> pd.DataFrame:
     path = ROOT / "ml" / "data" / f"issues_{split}.csv"
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        urllib.request.urlretrieve(f"{SOURCE}/{path.name}", path)
+        temporary = path.with_suffix(".part")
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(f"{SOURCE}/{path.name}", timeout=30) as response:
+                    temporary.write_bytes(response.read())
+                temporary.replace(path)
+                break
+            except (OSError, urllib.error.URLError) as error:
+                temporary.unlink(missing_ok=True)
+                if attempt == 4:
+                    raise RuntimeError(f"Could not download {path.name}") from error
+                time.sleep(2 ** attempt)
     frame = pd.read_csv(path)
     frame["text"] = [clean_text(t, b) for t, b in zip(frame.title.fillna(""), frame.body.fillna(""))]
     return frame
@@ -84,7 +97,13 @@ def main() -> None:
         cv[name] = {"macro_f1_mean": round(float(scores.mean()), 4), "macro_f1_std": round(float(scores.std()), 4)}
         print(name, cv[name])
 
-    best = max(cv, key=lambda n: cv[n]["macro_f1_mean"])
+    # Select on transfer to unseen repositories, using training data only.
+    group_scores = {}
+    for name, candidate in candidates().items():
+        scores = cross_val_score(candidate, train.text, train.label, groups=train.repo,
+                                 cv=LeaveOneGroupOut(), scoring="f1_macro", n_jobs=-1)
+        group_scores[name] = scores
+    best = max(group_scores, key=lambda name: float(group_scores[name].mean()))
     model = candidates()[best].fit(train.text, train.label)
     predicted = model.predict(test.text)
     baseline = candidates()["majority_baseline"].fit(train.text, train.label).predict(test.text)
@@ -93,16 +112,15 @@ def main() -> None:
 
     # How well does it transfer to a repository it has never seen?
     everything = train
-    unseen = cross_val_score(
-        candidates()[best], everything.text, everything.label,
-        groups=everything.repo, cv=LeaveOneGroupOut(), scoring="f1_macro", n_jobs=-1,
-    )
+    unseen = group_scores[best]
     repo_order = sorted(everything.repo.unique())
 
     metrics = {
         "dataset": {"name": "NLBSE'24 issue report classification", "source": SOURCE, **eda},
         "cross_validation": cv,
         "selected_model": best,
+        "selection_metric": "mean repository-held-out macro-F1",
+        "repository_cv_mean": {name: round(float(scores.mean()), 4) for name, scores in group_scores.items()},
         "test": {
             "accuracy": round(float(accuracy_score(test.label, predicted)), 4),
             "macro_f1": round(float(f1_score(test.label, predicted, average="macro")), 4),

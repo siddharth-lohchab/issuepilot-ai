@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import type { Workspace } from "../components/Layout";
 import { ErrorState, PageHeader } from "../components/ui";
-import { api, type Repo } from "../lib/api";
+import { importRepository, type Repo } from "../lib/api";
 
 export default function Import() {
   const { repos, select, reload } = useOutletContext<Workspace>();
@@ -17,7 +17,7 @@ export default function Import() {
     setError("");
     setDone(undefined);
     try {
-      const repo = await api<Repo>("/repositories", { method: "POST", body: JSON.stringify({ url: target }) });
+      const repo = await importRepository(target);
       setDone(repo);
       select(repo.id);
       reload();

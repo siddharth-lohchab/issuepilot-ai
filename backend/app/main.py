@@ -10,6 +10,7 @@ from .api.routes import router
 from .config import settings
 from .db import init_db
 from .services.github import GitHubError
+from .services.import_jobs import mark_interrupted
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -17,6 +18,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_db()
+    mark_interrupted()
     yield
 
 

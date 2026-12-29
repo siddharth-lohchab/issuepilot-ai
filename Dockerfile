@@ -1,7 +1,7 @@
 FROM node:22-slim AS frontend
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
@@ -11,8 +11,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ backend/
 COPY ml/ ml/
-# Downloads the public dataset and trains the classifier at build time.
-RUN python ml/train.py && rm -rf ml/data
+# Use a supplied model artifact when available.
+RUN if [ ! -f ml/models/classifier.joblib ]; then python ml/train.py; fi && rm -rf ml/data
 COPY --from=frontend /app/frontend/dist frontend/dist
 RUN useradd --create-home app && chown -R app /app
 USER app

@@ -25,6 +25,15 @@ class Repository(Base):
     issues: Mapped[list["Issue"]] = relationship(cascade="all, delete-orphan", back_populates="repository")
 
 
+class ImportJob(Base):
+    __tablename__ = "import_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    repository_id: Mapped[int | None]
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class Issue(Base):
     __tablename__ = "issues"
     __table_args__ = (UniqueConstraint("repository_id", "number"),)
@@ -48,6 +57,7 @@ class Issue(Base):
     priority: Mapped[str] = mapped_column(String(10), default="low")
     priority_score: Mapped[int] = mapped_column(default=0)
     priority_reasons: Mapped[list] = mapped_column(JSON, default=list)
+    in_snapshot: Mapped[bool] = mapped_column(default=True, server_default="true")
     # Comment text, fetched only when the assistant needs it (saves API quota).
     discussion: Mapped[str | None] = mapped_column(Text)
 
@@ -69,7 +79,23 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 
 def init_db() -> None:
-    Base.metadata.create_all(engine)
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import inspect
+
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).resolve().parents[1] / "migrations"))
+    with engine.begin() as connection:
+        config.attributes["connection"] = connection
+        tables = set(inspect(connection).get_table_names())
+        if "alembic_version" not in tables:
+            if "issues" not in tables:
+                Base.metadata.create_all(connection)
+                command.stamp(config, "head")
+                return
+            command.stamp(config, "0001")
+        command.upgrade(config, "head")
 
 
 def get_session() -> Iterator[Session]:
