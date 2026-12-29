@@ -12,6 +12,7 @@ os.environ["EMBEDDING_BACKEND"] = "tfidf"
 
 import httpx
 import pytest
+from sqlalchemy import text
 from fastapi.testclient import TestClient
 
 from app.api.routes import get_github
@@ -69,10 +70,15 @@ def fake_github():
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(engine)
+    # Alembic owns this table separately from Base.metadata.
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
     app.dependency_overrides[get_github] = fake_github
-    with TestClient(app) as test_client:
-        yield test_client
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.clear()
 
 
 def load(client: TestClient) -> int:
