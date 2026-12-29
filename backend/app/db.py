@@ -25,6 +25,15 @@ class Repository(Base):
     issues: Mapped[list["Issue"]] = relationship(cascade="all, delete-orphan", back_populates="repository")
 
 
+class ImportJob(Base):
+    __tablename__ = "import_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    status: Mapped[str] = mapped_column(String(20))
+    repository_id: Mapped[int | None]
+    error: Mapped[str | None] = mapped_column(Text)
+
+
 class Issue(Base):
     __tablename__ = "issues"
     __table_args__ = (UniqueConstraint("repository_id", "number"),)

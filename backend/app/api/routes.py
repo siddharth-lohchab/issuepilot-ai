@@ -5,18 +5,19 @@ import secrets
 from collections import Counter
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import Issue, Repository, get_session
+from ..db import ImportJob, Issue, Repository, get_session
 from ..ml.classifier import load_model
 from ..ml.similarity import cached_index as Index, backend_name
 from ..services.assistant import answer
 from ..services.github import GitHubClient
 from ..services.sync import sync_repository
+from ..services.import_jobs import new_job, run_import
 
 router = APIRouter(prefix="/api")
 
@@ -216,3 +217,19 @@ def ask(
     client: GitHubClient = Depends(get_github),
 ) -> dict:
     return answer(session, repo, payload.question, client)
+
+@router.post("/imports", status_code=202)
+def start_import(payload: RepositoryIn, tasks: BackgroundTasks, session: Session = Depends(get_session)) -> dict:
+    job = new_job(session)
+    tasks.add_task(run_import, job.id, payload.url)
+    return {"id": job.id, "status": job.status}
+
+
+@router.get("/imports/{job_id}")
+def import_status(job_id: str, session: Session = Depends(get_session)) -> dict:
+    job = session.get(ImportJob, job_id)
+    if job is None:
+        raise HTTPException(404, "Import job not found")
+    repo = session.get(Repository, job.repository_id) if job.repository_id else None
+    return {"id": job.id, "status": job.status, "error": job.error,
+            "repository": repo_out(session, repo) if repo else None}

@@ -13,3 +13,9 @@ Use repository-held-out macro-F1 when comparing classifiers. Collect independent
 ## Scaling
 
 The similarity cache is bounded to 16 distinct document sets per process and automatically changes when issue text changes. Restarting the process clears it. For larger deployments, measure cache memory and evaluate a persistent vector store.
+
+## Background imports
+
+The interface submits an import job and polls its persisted status. Jobs run in the application process. A restart marks unfinished jobs as failed so they can be retried. Run a single API process with this implementation. For multiple replicas or guaranteed delivery, move execution to a shared job queue and workers.
+
+Run duplicate evaluation with python ml/evaluate_duplicates.py labelled_pairs.csv --threshold 0.35. The script reports precision, recall, F1 and average precision. Use a separate held-out set for final reporting. No labelled pairs are bundled, so no new accuracy claims are made.

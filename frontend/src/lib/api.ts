@@ -92,3 +92,20 @@ export function useApi<T>(path: string | null) {
   const current = state.path === path ? state : {};
   return { data: current.data, error: current.error, loading: !!path && state.path !== path, reload };
 }
+
+interface ImportStatus {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed";
+  error?: string;
+  repository?: Repo;
+}
+
+export async function importRepository(url: string): Promise<Repo> {
+  const job = await api<ImportStatus>("/imports", { method: "POST", body: JSON.stringify({ url }) });
+  while (true) {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    const status = await api<ImportStatus>(`/imports/${job.id}`);
+    if (status.status === "failed") throw new Error(status.error || "Import failed");
+    if (status.status === "completed" && status.repository) return status.repository;
+  }
+}
