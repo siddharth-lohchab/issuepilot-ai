@@ -13,9 +13,9 @@ const show = (path: string) => render(<MemoryRouter initialEntries={[path]}><App
 const reply = (status: number, body: unknown) =>
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
 
-test("landing page links to import", () => {
+test("landing page links to import", async () => {
   show("/");
-  expect(screen.getByRole("link", { name: /import a repository/i }).getAttribute("href")).toBe("/app/import");
+  expect((await screen.findByRole("link", { name: /import a repository/i })).getAttribute("href")).toBe("/app/import");
 });
 
 test("shows an empty state with no repositories", async () => {
